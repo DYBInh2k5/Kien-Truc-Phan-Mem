@@ -1,0 +1,107 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SSb Chat - Demo</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.2/signalr.min.js"></script>
+    <style>
+      body { font-family: Arial, Helvetica, sans-serif; margin: 2rem; }
+      #messages { border: 1px solid #ddd; height: 300px; overflow: auto; padding: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>SSb Chat - Demo</h1>
+
+    <div>
+      <label>Your name: <input id="userInput" /></label>
+    </div>
+
+    <div>
+      <button id="connect">Connect</button>
+      <button id="disconnect" disabled>Disconnect</button>
+    </div>
+
+    <div>
+      <label>Room: <input id="roomInput" value="lobby" /></label>
+      <button id="joinRoom">Join Room</button>
+      <button id="leaveRoom">Leave Room</button>
+    </div>
+
+    <div id="messages"></div>
+
+    <div>
+      <input id="messageInput" placeholder="Type a message..." />
+      <button id="sendBtn">Send to Room</button>
+      <button id="typingBtn">Typing...</button>
+    </div>
+
+    <script>
+      let connection = null;
+      let connectionId = null;
+
+      function log(msg) {
+        const el = document.getElementById('messages');
+        el.innerHTML += msg + '<br/>';
+        el.scrollTop = el.scrollHeight;
+      }
+
+      document.getElementById('connect').addEventListener('click', async () => {
+        connection = new signalR.HubConnectionBuilder()
+          .withUrl('/chatHub')
+          .withAutomaticReconnect()
+          .build();
+
+        connection.on('Connected', (id) => {
+          connectionId = id;
+          document.getElementById('disconnect').disabled = false;
+          document.getElementById('connect').disabled = true;
+          log('Connected: ' + id);
+        });
+
+        connection.on('ReceiveRoomMessage', (from, message) => {
+          log('<b>' + from + ':</b> ' + message);
+        });
+
+        connection.on('UserJoined', (id) => { log('User joined: ' + id); });
+        connection.on('UserLeft', (id) => { log('User left: ' + id); });
+        connection.on('UserDisconnected', (id) => { log('User disconnected: ' + id); });
+        connection.on('UserTyping', (user) => { log(user + ' is typing...'); });
+
+        await connection.start();
+      });
+
+      document.getElementById('disconnect').addEventListener('click', async () => {
+        await connection.stop();
+        document.getElementById('disconnect').disabled = true;
+        document.getElementById('connect').disabled = false;
+        log('Disconnected');
+      });
+
+      document.getElementById('joinRoom').addEventListener('click', async () => {
+        const room = document.getElementById('roomInput').value;
+        await connection.invoke('JoinRoom', room);
+        log('Joined ' + room);
+      });
+
+      document.getElementById('leaveRoom').addEventListener('click', async () => {
+        const room = document.getElementById('roomInput').value;
+        await connection.invoke('LeaveRoom', room);
+        log('Left ' + room);
+      });
+
+      document.getElementById('sendBtn').addEventListener('click', async () => {
+        const room = document.getElementById('roomInput').value;
+        const user = document.getElementById('userInput').value || 'Anonymous';
+        const msg = document.getElementById('messageInput').value;
+        await connection.invoke('SendMessageToRoom', room, user, msg);
+      });
+
+      document.getElementById('typingBtn').addEventListener('click', async () => {
+        const room = document.getElementById('roomInput').value;
+        const user = document.getElementById('userInput').value || 'Anonymous';
+        await connection.invoke('Typing', room, user);
+      });
+    </script>
+  </body>
+</html>
